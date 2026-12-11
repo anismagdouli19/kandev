@@ -11,6 +11,7 @@ import { ReviewProgressBar } from "./changes-panel-timeline";
 import type { ChangesPanelBodyProps } from "./changes-panel-data";
 import { ChangesPanelTimelineContent } from "./changes-panel-timeline-content";
 import type { ChangesPanelTimelineContentProps } from "./changes-panel-timeline-types";
+import { ChangesPanelFileFilter } from "./changes-panel-file-filter";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { ROOT_FOCUS_EVENT } from "./root-context-menu";
 import { ChangesPanelRootFiles } from "./changes-panel-root-files";
@@ -106,6 +107,7 @@ function ChangesPanelTimeline(
 
 export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const [fileFilter, setFileFilter] = useState("");
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const workspaceRootFiles = useWorkspaceRootFiles(activeSessionId);
   const hasWorkspaceRootFiles =
@@ -130,6 +132,9 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   }, []);
   const workspaceBlocked =
     props.workspaceRestoration && props.workspaceRestoration.status !== "ready";
+  useEffect(() => {
+    setFileFilter("");
+  }, [props.contextKey]);
   const beforeLayoutKey = [
     workspaceBlocked ? (props.workspaceRestoration?.status ?? "blocked") : "ready",
     props.hasPRFiles,
@@ -144,6 +149,9 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
         comparisonTargets={props.comparisonTargets}
         comparisonUnavailable={props.comparisonUnavailable}
       />
+      {props.hasAnything ? (
+        <ChangesPanelFileFilter value={fileFilter} onChange={setFileFilter} />
+      ) : null}
       <div
         ref={setScrollElement}
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
@@ -171,6 +179,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
               isLoading={workspaceBlocked ? false : props.isLoading}
               scrollElement={scrollElement}
               beforeLayoutKey={beforeLayoutKey}
+              fileFilter={fileFilter}
             />
             {!workspaceBlocked && (
               <ChangesPanelRootFiles

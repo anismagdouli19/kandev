@@ -54,6 +54,8 @@ export type ChangesPanelTimelineContentProps = Pick<
 > & {
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
+  /** Case-insensitive path query applied to working tree, PR, and commit files. */
+  fileFilter: string;
 };
 
 export type WorkingTreeProps = Pick<
@@ -79,4 +81,5 @@ export type WorkingTreeProps = Pick<
   | "onRepoUnstageAll"
   | "onRepoCommit"
   | "repoDisplayName"
+  | "fileFilter"
 >;

@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   buildPrByRepoMap,
   computeReviewProgress,
+  filterChangesFiles,
   mapToChangedFiles,
   mapPRFilesToChangedFiles,
+  matchesChangesFileFilter,
+  normalizeChangesFileFilter,
   selectPRFilesForReviewProgress,
   type ReviewProgressPRFile,
 } from "./changes-panel-helpers";
@@ -556,5 +559,26 @@ describe("firstVisibleSection", () => {
     expect(
       firstVisibleSection(flags({ hasPRFiles: true, hasStaged: true, showCommitsList: true })),
     ).toBe("staged");
+  });
+});
+
+describe("changes file filter", () => {
+  const BUTTON_PATH = "src/app/Button.tsx";
+  const README_PATH = "docs/readme.md";
+  const files = [{ path: BUTTON_PATH }, { path: README_PATH }];
+
+  it("matches full paths case-insensitively and trims whitespace", () => {
+    expect(normalizeChangesFileFilter("  SRC/App ")).toBe("src/app");
+    expect(matchesChangesFileFilter(BUTTON_PATH, "src/app")).toBe(true);
+    expect(matchesChangesFileFilter(BUTTON_PATH, "button")).toBe(true);
+    expect(matchesChangesFileFilter(BUTTON_PATH, "docs")).toBe(false);
+  });
+
+  it("returns the original array when the query is empty", () => {
+    expect(filterChangesFiles(files, "   ")).toBe(files);
+  });
+
+  it("keeps only files whose path contains the query", () => {
+    expect(filterChangesFiles(files, "SRC/app")).toEqual([{ path: BUTTON_PATH }]);
   });
 });

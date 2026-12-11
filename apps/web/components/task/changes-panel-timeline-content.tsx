@@ -88,6 +88,7 @@ function WorkingTreeSections({
       onRepoUnstageAll={props.onRepoUnstageAll}
       onRepoCommit={props.onRepoCommit}
       repoDisplayName={props.repoDisplayName}
+      fileFilter={props.fileFilter}
       isLoading={props.isLoading}
       scrollElement={props.scrollElement}
       beforeLayoutKey={props.beforeLayoutKey}

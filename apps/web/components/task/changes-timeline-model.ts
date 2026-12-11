@@ -1,13 +1,17 @@
 import { groupByRepositoryName, isSingleRepoGroup } from "@/lib/group-by-repo";
 import type { VisibleRow } from "@/hooks/use-tree";
-import type { ChangedFile } from "./changes-panel-helpers";
+import {
+  filterChangesFiles,
+  normalizeChangesFileFilter,
+  type ChangedFile,
+} from "./changes-panel-helpers";
 import {
   buildChangesTree,
   flattenChangesTree,
   type ChangesTreeNode,
 } from "./changes-file-tree-model";
 import type { ChangesFileSection } from "./changes-timeline-selection";
-import type { ChangesHistoryTimelineRow } from "./changes-timeline-history-model";
+import type { ChangesHistoryTimelineRow } from "./changes-timeline-history-types";
 
 export {
   buildChangesHistoryTimelineRows,
@@ -22,7 +26,7 @@ export type {
   ChangesHistorySectionInput,
   ChangesHistoryTimelineRow,
   ChangesTimelineGroupDescriptor,
-} from "./changes-timeline-history-model";
+} from "./changes-timeline-history-types";
 
 type ChangesLayout = "flat" | "tree";
 
@@ -77,9 +81,12 @@ export type ChangesTimelineSectionInput = {
   files: ChangedFile[];
   collapsed: boolean;
   selectedKeys: string[];
+  /** Case-insensitive path query used to filter this section's files. */
+  fileFilter?: string;
 };
 
 const CHANGES_KEY_PREFIX = "changes";
+const EMPTY_EXPANSION_KEYS: ReadonlySet<string> = new Set();
 
 export function changesRepositoryExpansionKey(
   variant: ChangesFileSection,
@@ -119,58 +126,41 @@ function appendWorkingTreeSectionRows(
     "layout" | "collapsedRepositories" | "collapsedDirectories"
   >,
 ): void {
-  const groups = groupByRepositoryName(section.files, (file) => file.repositoryName);
-  const singleRepository = section.files.length > 0 && isSingleRepoGroup(groups);
+  const query = normalizeChangesFileFilter(section.fileFilter ?? "");
+  const filterActive = query.length > 0;
+  const files = filterChangesFiles(section.files, query);
+  if (filterActive && files.length === 0) return;
+  // A search narrows the tree to matching files, so every disclosure opens to
+  // reveal them instead of hiding a match behind a collapsed section/repo/dir.
+  const collapsed = filterActive ? false : section.collapsed;
+  const groups = groupByRepositoryName(files, (file) => file.repositoryName);
+  const singleRepository = files.length > 0 && isSingleRepoGroup(groups);
   rows.push({
     kind: "section",
     key: rowKey("section", section.variant),
     variant: section.variant,
-    count: section.files.length,
-    collapsed: section.collapsed,
+    count: files.length,
+    collapsed,
     singleRepository,
   });
-  if (section.collapsed || section.files.length === 0) return;
+  if (collapsed || files.length === 0) return;
 
+  const collapsedDirectories = filterActive ? EMPTY_EXPANSION_KEYS : options.collapsedDirectories;
   if (singleRepository) {
     appendWorkingTreeFiles({
       rows,
       section,
       files: groups[0].items,
       layout: options.layout,
-      collapsedDirectories: options.collapsedDirectories,
+      collapsedDirectories,
       repositoryName: "",
       nested: false,
     });
   } else {
-    for (const group of groups) {
-      const repositoryGroupKey = changesRepositoryExpansionKey(
-        section.variant,
-        group.repositoryName,
-      );
-      const collapsed = options.collapsedRepositories.has(repositoryGroupKey);
-      rows.push({
-        kind: "repository",
-        key: rowKey("repository", section.variant, group.repositoryName),
-        repositoryGroupKey,
-        variant: section.variant,
-        repositoryName: group.repositoryName,
-        count: group.items.length,
-        collapsed,
-        treeMode: options.layout === "tree",
-      });
-      if (!collapsed) {
-        appendWorkingTreeFiles({
-          rows,
-          section,
-          files: group.items,
-          layout: options.layout,
-          collapsedDirectories: options.collapsedDirectories,
-          repositoryName: group.repositoryName,
-          nested: options.layout === "tree",
-          repositoryGroupKey,
-        });
-      }
-    }
+    appendWorkingTreeRepositoryGroups(rows, section, groups, options, {
+      filterActive,
+      collapsedDirectories,
+    });
   }
 
   if (section.selectedKeys.length > 0) {
@@ -179,6 +169,42 @@ function appendWorkingTreeSectionRows(
       key: rowKey("selection", section.variant),
       variant: section.variant,
       selectedKeys: section.selectedKeys,
+    });
+  }
+}
+
+function appendWorkingTreeRepositoryGroups(
+  rows: ChangesTimelineRow[],
+  section: ChangesTimelineSectionInput,
+  groups: Array<{ repositoryName: string; items: ChangedFile[] }>,
+  options: Pick<Parameters<typeof buildChangesTimelineRows>[0], "layout" | "collapsedRepositories">,
+  expansion: { filterActive: boolean; collapsedDirectories: ReadonlySet<string> },
+): void {
+  for (const group of groups) {
+    const repositoryGroupKey = changesRepositoryExpansionKey(section.variant, group.repositoryName);
+    const collapsed = expansion.filterActive
+      ? false
+      : options.collapsedRepositories.has(repositoryGroupKey);
+    rows.push({
+      kind: "repository",
+      key: rowKey("repository", section.variant, group.repositoryName),
+      repositoryGroupKey,
+      variant: section.variant,
+      repositoryName: group.repositoryName,
+      count: group.items.length,
+      collapsed,
+      treeMode: options.layout === "tree",
+    });
+    if (collapsed) continue;
+    appendWorkingTreeFiles({
+      rows,
+      section,
+      files: group.items,
+      layout: options.layout,
+      collapsedDirectories: expansion.collapsedDirectories,
+      repositoryName: group.repositoryName,
+      nested: options.layout === "tree",
+      repositoryGroupKey,
     });
   }
 }

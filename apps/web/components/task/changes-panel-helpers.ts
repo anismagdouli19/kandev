@@ -13,6 +13,23 @@ import type { PRChangedFile } from "./changes-panel-timeline";
 import type { ChangeLayer, CommitDetailTarget } from "@/lib/state/diff-target-types";
 import type { CommitPresentation } from "./commit-row";
 
+/** Normalize a Changes-tab file search query for case-insensitive path matching. */
+export function normalizeChangesFileFilter(query: string): string {
+  return query.trim().toLowerCase();
+}
+
+/** Match on the full path, not just the basename, so directory fragments work. */
+export function matchesChangesFileFilter(path: string, normalizedQuery: string): boolean {
+  return normalizedQuery === "" || path.toLowerCase().includes(normalizedQuery);
+}
+
+/** Returns the original array when the query is empty to avoid needless copies. */
+export function filterChangesFiles<T extends { path: string }>(files: T[], query: string): T[] {
+  const normalized = normalizeChangesFileFilter(query);
+  if (!normalized) return files;
+  return files.filter((file) => matchesChangesFileFilter(file.path, normalized));
+}
+
 export type ChangedFile = {
   isSymlink?: boolean;
   path: string;

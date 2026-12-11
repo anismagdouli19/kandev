@@ -270,6 +270,7 @@ export function useHistorySections({
       detailStateVersion,
       expansion,
       layout,
+      props.fileFilter,
       props.hasPRFiles,
       props.prFiles,
       t,
@@ -295,7 +296,9 @@ function createHistorySections({
   const sections: ChangesHistorySectionInput[] = [];
   if (props.hasPRFiles) sections.push(createPRHistorySection(props, expansion, t));
   for (const section of commitSections) {
-    sections.push(createCommitHistorySection(section, expansion, detailState, layout));
+    sections.push(
+      createCommitHistorySection(section, expansion, detailState, layout, props.fileFilter),
+    );
   }
   return sections;
 }
@@ -316,6 +319,7 @@ function createPRHistorySection(
       true,
     files: props.prFiles,
     collapsedRepositories: expansion.collapsedRepositories,
+    fileFilter: props.fileFilter,
   };
 }
 
@@ -324,6 +328,7 @@ function createCommitHistorySection(
   expansion: HistoryExpansionState,
   detailState: ChangesInlineCommitState,
   layout: string,
+  fileFilter: string,
 ): ChangesHistorySectionInput {
   return {
     kind: "commits",
@@ -342,6 +347,7 @@ function createCommitHistorySection(
     collapsedDirectories: expansion.collapsedInlineDirectories,
     layout: layout === "tree" ? "tree" : "flat",
     showActions: section.showActions,
+    fileFilter,
   };
 }
 

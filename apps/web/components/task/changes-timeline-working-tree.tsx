@@ -59,6 +59,7 @@ type ChangesWorkingTreeProps = {
   onRepoUnstageAll?: (repositoryName: string) => void;
   onRepoCommit?: (repositoryName: string) => void;
   repoDisplayName?: (repositoryName: string) => string | undefined;
+  fileFilter?: string;
   isLoading: boolean;
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
@@ -120,6 +121,14 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
           })
         }
       />
+      {props.fileFilter?.trim() && rows.length === 0 ? (
+        <div
+          className="flex items-center justify-center px-3 py-6 text-xs text-muted-foreground"
+          data-testid="changes-filter-empty"
+        >
+          {t("review:noFilesMatchTheFilter")}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -200,6 +209,7 @@ function buildWorkingTreeSections(
       files: props.unstagedFiles,
       collapsed: collapsedSections.has("unstaged"),
       selectedKeys: selection.unstagedSelectedKeys,
+      fileFilter: props.fileFilter,
     });
   }
   if (props.hasStaged) {
@@ -208,6 +218,7 @@ function buildWorkingTreeSections(
       files: props.stagedFiles,
       collapsed: collapsedSections.has("staged"),
       selectedKeys: selection.stagedSelectedKeys,
+      fileFilter: props.fileFilter,
     });
   }
   return sections;
@@ -233,6 +244,7 @@ function useWorkingTreeRows(
       props.unstagedFiles,
       props.hasStaged,
       props.stagedFiles,
+      props.fileFilter,
       disclosure.collapsedSections,
       disclosure.collapsedRepositories,
       disclosure.collapsedDirectories,

@@ -16,6 +16,10 @@ const COMMITS_SECTION_TEST_ID = "commits-section";
 const HISTORY_SECTION_ROW_KIND = "history-section";
 const HISTORY_REPOSITORY_ROW_KIND = "history-repository";
 const COMMIT_FILE_ROW_KIND = "commit-file";
+const README_PATH = "docs/readme.md";
+const PR_SECTION_LABEL = "Pull request files";
+const PR_SECTION_KEY = "current-pr";
+const PR_FILES_SECTION_TEST_ID = "pr-files-section";
 
 function file(path: string, repositoryName?: string): ChangedFile {
   return {
@@ -154,9 +158,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PR_SECTION_KEY,
+          label: PR_SECTION_LABEL,
+          testId: PR_FILES_SECTION_TEST_ID,
           collapsed: false,
           files,
           collapsedRepositories: new Set(),
@@ -176,9 +180,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PR_SECTION_KEY,
+          label: PR_SECTION_LABEL,
+          testId: PR_FILES_SECTION_TEST_ID,
           collapsed: true,
           files,
           collapsedRepositories: new Set(),
@@ -202,9 +206,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PR_SECTION_KEY,
+          label: PR_SECTION_LABEL,
+          testId: PR_FILES_SECTION_TEST_ID,
           collapsed: false,
           files,
           collapsedRepositories: new Set(),
@@ -430,3 +434,139 @@ function historyCommit(sha: string, repositoryName: string): CommitItem {
 function emptyDetail(): CommitInlineDetailSnapshot {
   return { expanded: false, status: "idle", files: [] };
 }
+
+describe("changes timeline working tree file filter", () => {
+  it("filters working tree files case-insensitively and drops empty sections", () => {
+    const rows = buildChangesTimelineRows({
+      layout: "flat",
+      sections: [
+        {
+          variant: "unstaged",
+          files: [file("src/a.ts"), file(README_PATH)],
+          collapsed: false,
+          selectedKeys: [],
+          fileFilter: "SRC/",
+        },
+        {
+          variant: "staged",
+          files: [file("src/b.ts")],
+          collapsed: true,
+          selectedKeys: [],
+          fileFilter: "missing",
+        },
+      ],
+      collapsedRepositories: new Set(),
+      collapsedDirectories: new Set(),
+    });
+
+    expect(rows.filter((row) => row.kind === "file").map((row) => row.file.path)).toEqual([
+      "src/a.ts",
+    ]);
+    expect(rows.filter((row) => row.kind === "section").map((row) => row.variant)).toEqual([
+      "unstaged",
+    ]);
+    expect(rows[0]).toMatchObject({ kind: "section", count: 1, collapsed: false });
+  });
+
+  it("opens collapsed tree directories so matching files stay reachable", () => {
+    const rows = buildChangesTimelineRows({
+      layout: "tree",
+      sections: [
+        {
+          variant: "unstaged",
+          files: [file("src/deep/a.ts")],
+          collapsed: true,
+          selectedKeys: [],
+          fileFilter: "deep",
+        },
+      ],
+      collapsedRepositories: new Set([changesRepositoryExpansionKey("unstaged", "")]),
+      collapsedDirectories: new Set([
+        changesDirectoryExpansionKey("unstaged", "", "src"),
+        changesDirectoryExpansionKey("unstaged", "", "src/deep"),
+      ]),
+    });
+
+    expect(rows[0]).toMatchObject({ kind: "section", collapsed: false });
+    expect(rows.filter((row) => row.kind === "file").map((row) => row.file.path)).toEqual([
+      "src/deep/a.ts",
+    ]);
+  });
+});
+
+describe("changes timeline history file filter", () => {
+  function prSection(fileFilter: string, collapsed: boolean) {
+    return {
+      kind: "pr" as const,
+      sectionKey: PR_SECTION_KEY,
+      label: PR_SECTION_LABEL,
+      testId: PR_FILES_SECTION_TEST_ID,
+      collapsed,
+      files: [
+        { path: "src/a.ts", status: MODIFIED_STATUS },
+        { path: README_PATH, status: MODIFIED_STATUS },
+      ],
+      collapsedRepositories: new Set<string>(),
+      fileFilter,
+    };
+  }
+
+  it("filters PR files and omits the section when nothing matches", () => {
+    const rows = buildChangesHistoryTimelineRows([prSection("SRC/", true)], new Set());
+
+    expect(rows[0]).toMatchObject({ kind: HISTORY_SECTION_ROW_KIND, count: 1, collapsed: false });
+    expect(rows.filter((row) => row.kind === "pr-file").map((row) => row.path)).toEqual([
+      "src/a.ts",
+    ]);
+    expect(buildChangesHistoryTimelineRows([prSection("nothing", false)], new Set())).toHaveLength(
+      0,
+    );
+  });
+
+  it("keeps only loaded commits with matching files and expands them", () => {
+    const matchingCommit = historyCommit("matching", BACKEND_REPOSITORY);
+    const otherCommit = historyCommit("other", BACKEND_REPOSITORY);
+    const loadingCommit = historyCommit("loading", BACKEND_REPOSITORY);
+    const collapsedCommitKeys = new Set([
+      changesCommitExpansionKey("local", matchingCommit.detailTarget),
+    ]);
+    const rows = buildChangesHistoryTimelineRows(
+      [
+        {
+          kind: "commits",
+          sectionKey: "local",
+          label: "Commits",
+          testId: COMMITS_SECTION_TEST_ID,
+          collapsed: true,
+          commits: [
+            {
+              commit: matchingCommit,
+              detail: {
+                expanded: false,
+                status: "loaded",
+                files: [file("src/match.ts"), file(README_PATH)],
+              },
+            },
+            {
+              commit: otherCommit,
+              detail: { expanded: false, status: "loaded", files: [file(README_PATH)] },
+            },
+            { commit: loadingCommit, detail: { expanded: false, status: "loading", files: [] } },
+          ],
+          collapsedRepositories: new Set(),
+          collapsedDirectories: new Set(),
+          layout: "flat",
+          fileFilter: "MATCH",
+        },
+      ],
+      collapsedCommitKeys,
+    );
+
+    const commitRows = rows.filter((row) => row.kind === "commit");
+    expect(commitRows.map((row) => row.target)).toEqual([matchingCommit.detailTarget]);
+    expect(commitRows[0]).toMatchObject({ expanded: true });
+    expect(
+      rows.filter((row) => row.kind === COMMIT_FILE_ROW_KIND).map((row) => row.file.path),
+    ).toEqual(["src/match.ts"]);
+  });
+});
